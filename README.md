@@ -72,10 +72,10 @@ El endpoint utiliza el flujo lineal por defecto (`USE_MULTIAGENT=false`). Con `U
 
 La descripción completa y los contratos de datos se encuentran en [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
-### Advertencias de fidelidad (NM-32)
+### Advertencias de fidelidad
 
 La política se aplica en el backend, tanto al flujo lineal como al multiagente,
-sin modificar el cálculo de fidelidad de NM-09.
+sin modificar el cálculo de fidelidad.
 `FIDELITY_SCORE_THRESHOLD` (por defecto `0.7`, entre 0 y 1) determina cuándo
 el score queda por debajo del mínimo. Igualar el umbral no se considera estar por debajo.
 Además, cualquier afirmación que el verificador marque sin respaldo requiere revisión,
@@ -93,8 +93,8 @@ Streamlit muestra el score como porcentaje con un indicador de color y texto res
 del umbral. Los resultados observados muestran una advertencia, no una confirmación
 verde de generación. En Quiz se marca visiblemente cada pregunta observada y su respuesta
 se presenta como propuesta pendiente de revisión. Si solo hay un score bajo, sin detalle
-por item, se advierte sobre todas las preguntas. NM-32 no agrega regeneración ni elimina
-items. El flujo multiagente conserva sus ciclos de revisión de NM-28; las advertencias
+por item, se advierte sobre todas las preguntas. Las advertencias no agregan regeneración ni eliminan
+items. El flujo multiagente conserva sus ciclos de revisión; las advertencias
 se aplican al resultado final, incluso si agotó los reintentos o conserva afirmaciones
 sin respaldo con un score alto. El detalle se conserva en la respuesta,
 en el JSON descargable y en el paquete enviado a OCI.
@@ -125,19 +125,19 @@ una evaluación sintética, no valida la suficiencia de la fuente ni llama a pro
 | Secretos en OCI | OCI Vault + Instance Principal |
 | Pruebas | Pytest |
 
-### Estado actual de los componentes
+### Componentes
 
-| Componente | Estado |
+| Componente | Descripción |
 |---|---|
-| Backend FastAPI | Implementado: ingesta, RAG, generación, fidelidad, metadatos y persistencia OCI. |
-| Pipeline lineal | Integrado en `POST /api/v1/adaptar-contenido`. |
-| Flujo multi-agente | Integrado en el endpoint mediante NM-28 ([#83](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/83)), seleccionable con `USE_MULTIAGENT=true` y `USE_MOCK_LLM=false`. |
-| Frontend Streamlit | Implementado y conectado a los endpoints de extracción y adaptación de FastAPI. |
-| Despliegue OCI Compute | Backend, frontend y servicio de acceso saludables con el release `18f2b41`, validado el 27 de octubre de 2026 con Gemini y Object Storage reales. |
-| Vínculo entre original y paquete | Integrado mediante NM-27: `documento_id` y `objeto_origen_id` se conservan en la respuesta y en el JSON persistido. |
-| Contrato uniforme de errores | Integrado mediante NM-21: errores de dominio, validación, HTTP y fallos inesperados usan el sobre `status` / `error`. |
-| Diagramas técnicos | NM-D4 integrado: extracción, interpretación multimodal e inclusión de las descripciones en el contexto RAG. |
-| Quiz y exportaciones | NM-D3 y NM-D5 integrados: respuestas interactivas, explicación inmediata y exportación del paquete. |
+| Backend FastAPI | Ingesta, RAG, generación, fidelidad, metadatos y persistencia en OCI. |
+| Pipeline lineal | Disponible en `POST /api/v1/adaptar-contenido`. |
+| Flujo multi-agente | Disponible en el mismo endpoint; se selecciona con `USE_MULTIAGENT=true` y `USE_MOCK_LLM=false`. |
+| Frontend Streamlit | Conectado a los endpoints de extracción y adaptación de FastAPI. |
+| Despliegue OCI Compute | Backend, frontend y servicio de acceso en contenedores, con HTTPS y autenticación. |
+| Vínculo entre original y paquete | `documento_id` y `objeto_origen_id` se conservan en la respuesta y en el JSON persistido. |
+| Contrato uniforme de errores | Los errores de dominio, validación, HTTP y los fallos inesperados usan el sobre `status` / `error`. |
+| Diagramas técnicos | Extracción, interpretación multimodal (con modelo de respaldo opcional) e inclusión de las descripciones en el contexto RAG. |
+| Quiz y exportaciones | Respuestas interactivas, explicación inmediata y exportación del paquete. |
 
 ## Estructura del repositorio
 
@@ -166,8 +166,7 @@ deploy/oci/
 ├── DEMO_ACCESS.md           # Acceso protegido y comprobaciones
 └── README.md                # Guía operativa de despliegue en OCI Compute
 docs/
-├── ARCHITECTURE.md          # Arquitectura y contratos oficiales
-└── NM-D1_COMPARATIVA.md     # Evidencia histórica de la comparativa multiagente
+└── ARCHITECTURE.md          # Arquitectura y contratos oficiales
 ```
 
 ## Requisitos
@@ -185,7 +184,7 @@ El modo mock permite probar el contrato de adaptación sin consumir Gemini ni es
 Clonar el repositorio y entrar al backend:
 
 ```powershell
-git clone https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21.git
+git clone https://github.com/LeandroMelchiori/nuevamente-g10-latam-equipo21.git
 cd nuevamente-g10-latam-equipo21/backend
 ```
 
@@ -254,7 +253,7 @@ Las variables disponibles se encuentran en [`backend/.env.example`](backend/.env
 | `PROJECT_NAME` | `NuevaMente API` | Nombre expuesto por FastAPI. |
 | `VERSION` | `0.1.0` | Versión informativa de la API. |
 | `USE_MOCK_LLM` | `true` | Activa la respuesta mock sin llamadas externas. |
-| `USE_MULTIAGENT` | `false` | Selecciona el grafo multiagente cuando el modo mock está desactivado. Ambos flujos reales aplican la política de NM-32. |
+| `USE_MULTIAGENT` | `false` | Selecciona el grafo multiagente cuando el modo mock está desactivado. Ambos flujos reales aplican la política de advertencias de fidelidad. |
 | `CORS_ORIGINS` | `["http://localhost:8501"]` | Orígenes autorizados para el frontend. |
 
 ### Gemini y RAG
@@ -284,6 +283,10 @@ Si se configura un modelo de respaldo, `GeminiProvider` lo utiliza solo cuando e
 principal falla por cuota o indisponibilidad. Los demás errores mantienen el
 comportamiento anterior. Si ambos modelos fallan, la API conserva el error
 `LLM_NO_DISPONIBLE`; el modelo utilizado y el motivo del cambio quedan solo en logs.
+
+La interpretación de diagramas también recurre al modelo de respaldo cuando el principal
+falla por cuota (429) o indisponibilidad (503). Ese modelo debe aceptar imágenes. Si ambos
+fallan, la imagen se omite y la extracción continúa.
 
 ### OCI Object Storage
 
@@ -345,7 +348,7 @@ En la VM no deben copiarse `OCI_USER_OCID`, `OCI_TENANCY_OCID`, `OCI_FINGERPRINT
 
 Para despliegues sobre una instancia de OCI debe utilizarse la autenticación mediante principal de instancia, evitando claves de usuario almacenadas en el servidor.
 
-NM-11 proporciona la carga del documento original y del paquete generado. Su adaptador ya está conectado al pipeline integral de NM-12.
+La carga del documento original y del paquete generado está conectada al pipeline integral.
 
 Las fallas normales de persistencia en OCI no descartan el contenido generado: el endpoint conserva HTTP 200 y devuelve `almacenamiento_oci.status_upload="error"`.
 
@@ -371,24 +374,6 @@ y recuperar desde OCI Vault la clave de Gemini sin versionarla.
 La construcción de imágenes, configuración de Vault, inicio de servicios,
 health checks y prueba end-to-end de persistencia están documentados en
 [`deploy/oci/README.md`](deploy/oci/README.md).
-
-El 27 de octubre de 2026 se desplegó `18f2b41`, cuyo contenido coincide con el
-merge final `29345a7` de `main` ([PR #105](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/105)).
-Los tres contenedores quedaron saludables. Una petición interna de prueba
-Principiante/Resumen Ejecutivo generó 5 ítems con Gemini, score de anclaje `1.0`
-y persistencia `completado`; una consulta independiente a OCI confirmó el JSON
-con HTTP 200. Desde fuera se verificaron la redirección a `/acceso`, la página de
-login con HTTP 200 y la falta de acceso público directo al puerto 8000.
-
-El 28 de octubre se completó además el recorrido autenticado desde el navegador:
-carga de un Markdown sintético de 1571 bytes, generación, descarga del JSON y
-lectura independiente de ambos objetos en OCI. El original conserva sus bytes,
-el paquete coincide con la descarga y mantiene correctamente `documento_id` y
-`objeto_origen_id`. Se generaron 6 ítems con anclaje `1.0` y sin advertencias.
-
-Estas pruebas no cubren documentos largos, PDF con diagramas ni failover del
-modelo. La evidencia detallada y los antecedentes de NM-D2 mediante `AppTest`
-se conservan en la guía de despliegue.
 
 ## Ejecución
 
@@ -484,12 +469,6 @@ de acceso, desde la raíz del repositorio y con las dependencias de
 python -m pytest deploy/oci/demo_auth/test_app.py -q
 ```
 
-La regresión del 27 de octubre de 2026 sobre `18f2b41`, con Python 3.12.10,
-obtuvo **388 passed, 1 skipped** en backend, **113 passed** en frontend y
-**5 passed** en autenticación: **506 pruebas aprobadas**. La integración real
-OCI es opt-in y fue la única omitida en esa suite. Por separado se construyeron
-las tres imágenes Docker y se comprobó el arranque de backend y frontend.
-
 La prueba contra el bucket real es opt-in para evitar escrituras accidentales durante una ejecución normal:
 
 ```powershell
@@ -519,11 +498,11 @@ su descripción, página, índice y nombre. El frontend reenvía `text` como
 `documento_contenido`, `pages` como `documento_paginas`, el identificador estable,
 `objeto_id` como `objeto_origen_id` solo si la carga fue exitosa, y `diagramas`.
 
-NM-D4 procesa imágenes embebidas de PDF con texto extraíble. Descarta imágenes
+La extracción procesa imágenes embebidas de PDF con texto extraíble. Descarta imágenes
 pequeñas según `DIAGRAM_MIN_IMAGE_AREA_PIXELS` y rechaza antes de consumir Gemini
 los documentos que superan `DIAGRAM_MAX_IMAGES_PER_DOCUMENT` candidatos. Una
 imagen inválida o cuya interpretación falla se omite y se conserva la extracción
-textual. Los PDF escaneados sin texto requieren OCR y quedan fuera de alcance.
+textual.
 
 ### 2. Adaptar el contenido
 
@@ -622,63 +601,6 @@ Ejemplo de entrada inválida:
 - No incluir credenciales reales en capturas, issues, logs o pull requests.
 - Utilizar usuarios técnicos y permisos de mínimo privilegio en OCI.
 - Rotar inmediatamente cualquier credencial que haya sido expuesta.
-
-## Entregas y estado de tickets
-
-La tabla distingue lo que ya está integrado de lo aprobado o todavía pendiente. No se asignan fechas de integración a cambios que aún no ingresaron en `develop`.
-
-Estados revisados al 27 de octubre de 2026 (UTC).
-
-| Fecha de integración (UTC) | Ticket | Entrega | Responsable | PR o referencia | Revisión | Estado |
-|---|---|---|---|---|---|---|
-| 23 sep 2026 | NM-01 | Arquitectura, decisiones tecnológicas y contratos iniciales. | Alcides Perez | [Issue #7](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/issues/7), integrado junto con [#29](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/29) | Equipo | Integrado |
-| 25 sep 2026 | NM-02 | Configuración base de OCI Object Storage en São Paulo. | Leandro Melchiori / Alcides Perez | [#38](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/38) | Julio Diaz | Integrado |
-| 23 sep 2026 | NM-03 | Estructura inicial del backend FastAPI y gestión de configuración. | Leandro Melchiori | [#29](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/29) | Bianca Zorio | Integrado |
-| 24 y 29 sep 2026 | NM-04 | Extracción y normalización de PDF, Markdown y TXT. | Julio Diaz | [#36](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/36), [#41](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/41) | Leandro Melchiori | Integrado |
-| 24 sep 2026 | NM-05 | Chunking, embeddings e indexación en ChromaDB. | Ever Ayala | [#35](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/35) | Leandro Melchiori | Integrado |
-| 25 sep 2026 | NM-06 | Recuperación semántica y ensamblado de contexto. | Hernan Rojas | [#34](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/34) | Leandro Melchiori | Integrado |
-| 28 sep 2026 | NM-07 | Esquemas Pydantic de entrada, salida e items polimórficos. | Jeampiero Gonzalez | [#37](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/37) | Leandro Melchiori | Integrado |
-| 29 sep 2026 | NM-08 | Proveedor Gemini, prompts y generación estructurada. | Leandro Melchiori | [#39](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/39) | Julio Diaz | Integrado |
-| 30 sep 2026 | NM-09 | Evaluación de fidelidad y anclaje contra la fuente. | Leandro Melchiori | [#40](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/40) | Gustavo | Integrado |
-| 1 oct 2026 | NM-10 | Metadatos pedagógicos y tiempo estimado de estudio. | Gustavo | [#44](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/44), [#43](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/43) | Leandro Melchiori | Integrado |
-| 1 oct 2026 | NM-11 | Persistencia de originales y paquetes en Object Storage. | Leandro Melchiori | [#42](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/42) | Gustavo | Integrado |
-| 1 y 2 oct 2026 | NM-12 | Endpoint integral, errores tipados, trazabilidad y adaptador real de OCI. | Gustavo | [#43](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/43), [#46](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/46) | Leandro Melchiori | Integrado |
-| 5 oct 2026 | NM-13 | Carga de documentos y selección de parámetros desde Streamlit. | Julio Diaz | [#58](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/58) | Leandro Melchiori | Integrado |
-| 5 oct 2026 | NM-14 | Visualización de los cinco formatos educativos. | Ever Ayala | [#59](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/59) | Leandro Melchiori | Integrado |
-| 8 oct 2026 | NM-15 | Descarga del paquete educativo en JSON. | Gustavo | [#61](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/61) | Leandro Melchiori / Julio Diaz | Integrado |
-| 3 y 15 oct 2026 | NM-16 | README, arquitectura, instalación y documentación del proyecto. | Leandro Melchiori | [#57](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/57), [#65](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/65) | Gustavo / Ever Ayala | Integrado |
-| — | NM-17 | Tres escenarios y guion de demostración. | Bianca Zorio | [Issue #23](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/issues/23) | — | Ticket cerrado; pendiente de enlazar las evidencias de demo |
-| 29 sep 2026 | NM-18 | Endpoint mock para desbloquear el frontend. | Gustavo | [#33](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/33) | Leandro Melchiori | Integrado |
-| 7 y 8 oct 2026 | NM-19 | Estado de sesión y conservación del resultado en Streamlit. | Julio Diaz | [#66](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/66), [#68](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/68) | Leandro Melchiori | Integrado |
-| 3 oct 2026 | NM-20 | Corrección del estado de persistencia informado por el mock. | Gustavo | [#56](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/56) | Leandro Melchiori | Integrado |
-| 19 oct 2026 | NM-21 | Contrato uniforme de errores en todos los endpoints. | Hernan Rojas | [#84](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/84) | Leandro Melchiori / Ever Ayala | Integrado |
-| 8 oct 2026 | NM-22 | Recuperación de documentos largos por ventanas. | Gustavo | [#63](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/63), [#69](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/69) | Leandro Melchiori / Ever Ayala | Integrado |
-| 8 oct 2026 | NM-23 | Trazabilidad de la página de origen. | Hernan Rojas | [#62](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/62) | Leandro Melchiori | Integrado |
-| 8 oct 2026 | NM-24 | Tipado estricto y validación de items según formato. | Leandro Melchiori | [#64](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/64) | Hernan Rojas | Integrado |
-| 8 oct 2026 | NM-25 | Validación de configuración y protección de credenciales. | Ever Ayala | [#67](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/67) | Leandro Melchiori | Integrado |
-| 19 y 27 oct 2026 | NM-26 | Integración de `develop` en `main`, tag y limpieza de ramas. | Leandro Melchiori | [#88](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/88), release final [#105](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/105) | Ever Ayala | Release final integrado en `main`; tag y limpieza de la última rama integrada pendientes |
-| 25 oct 2026 | NM-27 | Persistencia end-to-end y vínculo entre original y paquete. | Miguel Acosta | [#70](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/70) | Leandro Melchiori | Integrado |
-| 16 oct 2026 | NM-28 | Exposición del flujo multiagente desde el endpoint. | Gustavo | [#83](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/83) | Ever Ayala | Integrado |
-| 19 oct 2026 | NM-29 | Procesamiento de embeddings en lotes de hasta 100 fragmentos. | Ever Ayala | [#87](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/87) | Leandro Melchiori | Integrado |
-| 23 oct 2026 | NM-30 | Errores controlados, nombres originales y validación de documentos vacíos. | Ever Ayala | [#98](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/98) | Leandro Melchiori | Integrado |
-| 22 oct 2026 | NM-31 | Tema claro consistente y texto legible en los componentes de Streamlit. | Gustavo | [#103](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/103) | Ever Ayala / Leandro Melchiori | Integrado |
-| 22 oct 2026 | NM-32 | Advertencias de fidelidad y contenido sin respaldo documental. | Leandro Melchiori | [#90](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/90) | Ever Ayala | Integrado |
-| 24 oct 2026 | NM-33 | Cobertura completa del documento, cantidad de ítems y conceptos clave respaldados. | Gustavo | [#91](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/91) | Ever Ayala / Leandro Melchiori | Integrado |
-| 16 oct 2026 | NM-34 | Prompts con impacto de negocio respaldado y registro de idioma consistente. | Gustavo | [#85](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/85) | Ever Ayala | Integrado |
-| 24 oct 2026 | NM-35 | Coherencia del resultado con el archivo y los parámetros actuales. | Alcides Perez | [#101](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/101) | Leandro Melchiori | Integrado |
-| 24 oct 2026 | NM-36 | Errores amigables, validación temprana y espera informada. | Miguel Acosta | [#102](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/102) | Ever Ayala / Leandro Melchiori | Integrado |
-| 19 oct 2026 | NM-37 | Prerrequisitos visibles en el paquete educativo. | Gustavo | [#92](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/92) | Leandro Melchiori / Ever Ayala | Integrado |
-| 19 oct 2026 | NM-38 | Estado de la API en el pie, sin exponer su URL. | Hernan Rojas | [#86](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/86) | Leandro Melchiori / Ever Ayala | Integrado |
-| 19 oct 2026 | NM-39 | Protección de la demo con HTTPS y autenticación. | Leandro Melchiori | [#93](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/93) | Ever Ayala | Integrado |
-| 20 oct 2026 | NM-40 | Modelo de respaldo para Gemini ante cuota o indisponibilidad. | Leandro Melchiori | [#100](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/100) | Ever Ayala | Integrado |
-| 22 oct 2026 | NM-41 | Cierre de sesión seguro desde la interfaz desplegada. | Hernan Rojas | [#99](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/99) | Leandro Melchiori / Ever Ayala | Integrado |
-| 1 oct 2026 | NM-D1 | Flujo multiagente con Investigador, Redactor y Crítico. | Ever Ayala | [#45](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/45) | Leandro Melchiori | Integrado |
-| 14 oct 2026 | NM-D2 | Despliegue de Streamlit y FastAPI en OCI Compute. | Leandro Melchiori | [#60](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/60) | Gustavo / Ever Ayala | Integrado |
-| 23 oct 2026 | NM-D3 | Quiz interactivo con retroalimentación inmediata. | Julio Diaz | [#89](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/89) | Ever Ayala / Leandro Melchiori | Integrado |
-| 27 oct 2026 | NM-D4 | Interpretación de diagramas técnicos. | Jeampiero Gonzalez | [Issue #27](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/issues/27), [#82](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/82), [#104](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/104) | Ever Ayala / Gustavo | Integrado; #104 reemplaza #82 |
-| 20 oct 2026 | NM-D5 | Exportación a Markdown, PDF y CSV para Anki. | Hernan Rojas | [#97](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/97) | Leandro Melchiori / Ever Ayala | Integrado |
-
-Las ramas de funcionalidad se crean desde `develop` con el formato `feature/NM-XX-descripcion`. Los cambios ingresan mediante pull request y requieren la revisión de otro integrante. Consulta [`CONTRIBUTING.md`](CONTRIBUTING.md), el [historial de `develop`](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/commits/develop/) y la vista de [contribuidores](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/graphs/contributors) para auditar la información.
 
 ## Documentación adicional
 

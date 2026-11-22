@@ -6,13 +6,6 @@ se ejecutan como contenedores independientes administrados con Docker Compose.
 
 El despliegue requiere HTTPS y autenticación. Antes de iniciar o
 actualizar servicios, completar [el procedimiento de acceso protegido](DEMO_ACCESS.md).
-La guía incluye las comprobaciones de acceso realizadas sobre el entorno desplegado.
-
-El último despliegue documentado corresponde al **27 de octubre de 2026**, release
-`18f2b415f7fa88ab0cc3c5a35e28b42f40bf28c7`. Su contenido coincide con `main`
-`29345a7`, merge del [PR #105](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/105).
-La evidencia actual se detalla en [Validaciones](#validaciones); los resultados
-de NM-D2 se conservan como antecedentes fechados.
 
 ## Arquitectura desplegada
 
@@ -60,14 +53,12 @@ Este repositorio contiene únicamente la configuración de la aplicación. Los
 recursos compartidos se administran en el repositorio público
 [infrastructure-as-code](https://github.com/LeandroMelchiori/infrastructure-as-code).
 La referencia de implementación local es `oci/docker-platform` y el caso práctico
-`oci/case-studies/nuevamente-dev-oci.md` de ese repositorio. Su visibilidad pública
-se confirmó el 14 de octubre de 2026. Para reproducir la plataforma sin depender
+`oci/case-studies/nuevamente-dev-oci.md` de ese repositorio. Para reproducir la plataforma sin depender
 de esa IaC, los requisitos mínimos son:
 
 1. VM Linux ARM64 con Docker Engine, Compose v2 o posterior y OCI CLI instalada.
-   La instancia consultada el 12 de octubre de 2026 usa `VM.Standard.A1.Flex`,
-   **1 OCPU y 6 GB de RAM**, con un boot volume de **50 GB** confirmado mediante
-   la API de OCI. Construir las imágenes en la VM conserva la arquitectura ARM64.
+   La instancia usa `VM.Standard.A1.Flex`, **1 OCPU y 6 GB de RAM**, con un boot
+   volume de **50 GB**. Construir las imágenes en la VM conserva la arquitectura ARM64.
 2. Subnet con salida a Internet para Gemini, OCI y las descargas de imágenes.
    Las reglas de entrada de NuevaMente son TCP **80/443** públicos y TCP **22** solo
    desde la IP administrativa `/32`; **8000 y 8501 no se abren**. Aplicar la misma
@@ -91,31 +82,17 @@ sin `http://`, ruta ni puerto. Esto evita que NuevaMente capture peticiones
 dirigidas a otros hosts. Una regla para el mismo host y ruta en otra aplicación
 requiere resolver esa asignación antes de desplegar.
 
-### Always Free y evidencia de costos
+### Always Free
 
-La consulta de solo lectura a OCI del 12 de octubre de 2026 confirmó:
-
-- `sa-saopaulo-1` es la región principal y la única región suscrita.
-- Una instancia no terminada: `VM.Standard.A1.Flex`, 1 OCPU y 6 GB de RAM.
-- Dos volúmenes disponibles de 47 y 50 GB: 97 GB combinados. El volumen de la
-  instancia utilizada por NuevaMente es el de 50 GB.
-- Los cuatro buckets regionales reportan aproximadamente 13,8 MB en total;
-  el bucket de NuevaMente reporta aproximadamente 13,3 MB.
-- Usage API / Cost Analysis, del 1 de octubre al 12 de octubre a las 00:00 UTC
-  (fin exclusivo), reporta USD 0 en las filas con importe de Compute, Block
-  Storage, Object Storage, Virtual Cloud Network, Logging y Telemetry. Existe
-  además una fila de Object Storage sin importe: no se interpreta como cero.
-
-Este dimensionamiento está dentro de las cuotas publicadas de
+El dimensionamiento está dentro de las cuotas publicadas de
 [Always Free](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)
-para Compute y almacenamiento de volúmenes y objetos. No se crearon recursos
-OCI adicionales para esta validación. Las cuotas son compartidas por el tenancy
-y los reportes de costos pueden tener demora: la consulta no garantiza cargos
-futuros nulos ni cubre el consumo posterior al período indicado. La cuota de
-Gemini es independiente de Always Free de OCI.
+para Compute y almacenamiento de volúmenes y objetos: una instancia
+`VM.Standard.A1.Flex` de 1 OCPU y 6 GB de RAM, un volumen de arranque de 50 GB
+y buckets de tamaño reducido en la región `sa-saopaulo-1`. Las cuotas son
+compartidas por el tenancy y los reportes de costos pueden tener demora. La
+cuota de Gemini es independiente de Always Free de OCI.
 
-El despliegue utiliza dominio propio y TLS. La publicación de nuevas versiones
-es manual; no cuenta con CI/CD automatizado.
+El despliegue utiliza dominio propio y TLS.
 
 ## Secretos en la VM
 
@@ -163,47 +140,43 @@ copiarse al repositorio ni mostrarse en logs. El bloque crea un archivo nuevo:
 no ejecutarlo sobre un `runtime.env` existente sin preservar su configuración.
 
 El modelo `gemini-3.1-flash-lite` y el timeout de 60 segundos son overrides del
-entorno desplegado, confirmados nuevamente el 27 de octubre de 2026. No son los
-valores predeterminados del código (`gemini-3.8-flash` y 30 segundos). La prueba
-funcional del release actual generó y persistió contenido con la configuración
-de la VM. Un cambio de modelo debe evaluarse con pruebas de calidad, fidelidad,
+entorno desplegado. No son los valores predeterminados del código
+(`gemini-3.8-flash` y 30 segundos). Un cambio de modelo debe evaluarse con pruebas de
+calidad, fidelidad,
 tiempos y cuotas, consultando el
 [calendario oficial de Gemini](https://ai.google.dev/gemini-api/docs/deprecations/).
 
 `GEMINI_FALLBACK_MODEL_NAME` es opcional y el archivo de ejemplo la deja vacía.
-La VM ya tiene configurado `gemini-3.5-flash-lite` como respaldo, confirmado el
-27 de octubre de 2026. Se usa ante cuota (429) o indisponibilidad (503) del
-principal, después de sus reintentos. La validación del release no forzó un fallo
-para comprobar el cambio de modelo. Si la variable queda vacía o no se define,
+La VM tiene configurado `gemini-3.5-flash-lite` como respaldo. Se usa ante cuota
+(429) o indisponibilidad (503) del
+principal, después de sus reintentos. Si la variable queda vacía o no se define,
 solo se usa el modelo principal. Al
 configurarlo en un `runtime.env` existente, editar ese archivo sin recrearlo
 ni imprimir su contenido para conservar el resto de la configuración y el secreto.
 
-Se mantiene el timeout de 60 segundos utilizado en la validación del despliegue.
-Su suficiencia para documentos largos queda pendiente de pruebas: una llamada
-al proveedor puede exceder ese límite y hacer fallar la generación. El respaldo
-se intenta después de los reintentos del principal; hay que comprobar también
-el tiempo total de la petición antes de usarlo en la demo.
+El timeout configurado en la VM es de 60 segundos por llamada al proveedor. El respaldo
+se intenta después de los reintentos del principal, por lo que el tiempo total de una
+petición puede superar ese valor.
+
+La interpretación de diagramas usa el mismo respaldo, que debe aceptar imágenes.
 
 El backend exige `GEMINI_API_KEY` y `OCI_NAMESPACE` no vacíos cuando se usa el pipeline
 real. Compose fija `USE_MOCK_LLM=false` y `OCI_AUTH_MODE=instance_principal`;
-no se requieren claves OCI de usuario. NM-22 y NM-33 utilizan por defecto
+no se requieren claves OCI de usuario. La recuperación usa por defecto
 `RETRIEVAL_MAX_VENTANAS=10`, `RETRIEVAL_VENTANA_CHARS=2000`,
 `RETRIEVAL_VENTANA_CANDIDATOS=8`, `RETRIEVAL_FRAGMENTOS_POR_VENTANA=2` y
 `RETRIEVAL_MAX_CONTEXT_TOKENS=6000`. Se pueden declarar en `runtime.env` si se
 desea cambiarlos, sin copiar todo el `.env.example` local.
 
-NM-D4 utiliza `DIAGRAM_MAX_IMAGES_PER_DOCUMENT=10` y
+La interpretación de diagramas usa `DIAGRAM_MAX_IMAGES_PER_DOCUMENT=10` y
 `DIAGRAM_MIN_IMAGE_AREA_PIXELS=10000` por defecto. Cada imagen candidata agrega
 una llamada multimodal con el timeout del proveedor; el límite se comprueba antes
-de interpretar imágenes y los íconos pequeños se filtran. Los PDF sin texto
-extraíble requieren OCR y siguen fuera del alcance. La extracción puede continuar
+de interpretar imágenes y los íconos pequeños se filtran. La extracción continúa
 si una imagen es inválida o falla su interpretación.
 
-**Actualización de una VM existente (NM-33).** Si `runtime.env` ya declara
+**Actualización de una VM existente.** Si `runtime.env` ya declara
 `RETRIEVAL_MAX_CONTEXT_TOKENS` (por ejemplo `2000`), ese valor pisa el default de
-`6000` del código y las mediciones de cobertura de NM-33 no se reproducen. Al
-desplegar este cambio:
+`6000` del código. Al desplegar este cambio:
 
 1. Editar `runtime.env` sin recrearlo ni imprimir su contenido y dejar
    `RETRIEVAL_MAX_CONTEXT_TOKENS=6000` (o quitar la línea para usar el default).
@@ -258,114 +231,7 @@ sudo env \
 Compose espera a que FastAPI y el servicio de acceso estén saludables antes de
 iniciar Streamlit.
 
-## Validaciones
-
-### Release actual: 27 de octubre de 2026
-
-El código se transfirió desde los archivos versionados de `develop` `18f2b41`
-mediante `git archive`, sin copiar `.env` ni claves. Las tres imágenes se
-construyeron en la VM ARM64 y Compose se ejecutó desde:
-
-```text
-/opt/apps/apps/nuevamente/releases/18f2b415f7fa88ab0cc3c5a35e28b42f40bf28c7/deploy/oci
-```
-
-| Servicio | Imagen activa | Resultado |
-|---|---|---|
-| Backend | `nuevamente-backend:develop-18f2b41` | `healthy`, sin reinicios |
-| Frontend | `nuevamente-frontend:develop-18f2b41` | `healthy`, sin reinicios |
-| Acceso | `nuevamente-auth:develop-18f2b41` | `healthy`, sin reinicios |
-
-Comprobaciones realizadas durante la actualización:
-
-- API interna desde frontend: HTTP 200, entorno `production`.
-- Backend sin asignaciones de puertos en el host; acceso externo directo al 8000 sin conexión.
-- Portada HTTPS y ruta pública `/api/v1/health`: HTTP 303 hacia `/acceso`.
-- Página `/acceso`: HTTP 200, con validación normal del certificado TLS.
-- `RETRIEVAL_MAX_CONTEXT_TOKENS=6000` efectivo dentro del backend. Se corrigió
-  el override anterior de 2000 y se guardó el backup root-owned
-  `/etc/docker-platform/apps/nuevamente/runtime.env.before-18f2b41`.
-- Generación interna Principiante / Resumen Ejecutivo / General / Introductorio
-  con texto breve no sensible: HTTP 200, `status="exito"`, 5 ítems, score `1.0`
-  y `almacenamiento_oci.status_upload="completado"`.
-- Consulta independiente `head_object` mediante Instance Principal: HTTP 200
-  y tamaño 2824 bytes para el JSON generado:
-
-```text
-contenido-validacion-release-develop-18f2b41-principiante-resumen-ejecutivo-951a464e379d.json
-```
-
-Esta petición partió de texto directo: valida generación y persistencia del
-paquete, no la carga de un archivo original. No repitió el recorrido autenticado
-completo desde el navegador, documentos largos, PDF con diagramas, failover de
-modelo ni recuperación tras reiniciar la VM. El score observado corresponde a
-esa respuesta y no certifica otros documentos.
-
-Se conservaron el release anterior
-`/opt/apps/apps/nuevamente/releases/10d17ea5abc55f6a0db9c0eaf7a5f1ff34e1760d`
-y las tres imágenes `develop-10d17ea` para rollback. Se liberaron 2.16 GB de
-caché Docker de construcción no utilizada, conservando imágenes versionadas y
-volúmenes; el filesystem raíz quedó al 79% (6.2 GB libres).
-
-### Validación de NM-27 con archivo real: 28 de octubre de 2026
-
-Sobre el mismo release desplegado `18f2b41` se ejecutó una prueba adicional con
-un archivo Markdown sintético de 1571 bytes, `nm27-validacion-20261028.md`.
-Se llamó a `/documents/extract` y luego a `/adaptar-contenido` desde dentro del
-backend en la VM, reenviando el identificador del documento, el objeto original
-y las páginas devueltas por la extracción.
-
-- Extracción y adaptación: HTTP 200; ambas cargas OCI completadas.
-- Generación real Principiante / Resumen Ejecutivo / General / Introductorio:
-  6 ítems, score de anclaje `1.0`; recorrido completo de la prueba en 20.28 s.
-- Lectura independiente de ambos objetos mediante Instance Principal: HTTP 200.
-- Contenido del original leído de OCI idéntico, byte a byte, al archivo enviado.
-- `documento_id` y `objeto_origen_id` coincidentes entre extracción, respuesta de
-  adaptación y JSON persistido. El paquete leído de OCI coincide con la respuesta.
-
-Objetos conservados en el bucket para identificar esta prueba:
-
-```text
-originales/ff83118d25f75a70-nm27-validacion-20261028.md
-contenido-validacion-nm27-archivo-20261028-principiante-resumen-ejecutivo-3e970ea25e06.json
-```
-
-Esta comprobación valida el vínculo original-paquete en el backend desplegado
-y en Object Storage. Al invocar la API interna, no atraviesa Traefik, el login
-ni la carga desde Streamlit por la URL pública. Ese recorrido se comprobó después
-en la prueba de navegador descrita a continuación. Los resultados de tiempo y
-calidad anteriores corresponden únicamente a la ejecución interna.
-
-### Validación pública de NM-27 desde el navegador: 28 de octubre de 2026
-
-Se completó el inicio de sesión en `https://nuevamente.sachadev.me/` y se cargó
-`nm27-validacion-20261028.md` mediante el selector de archivos de Streamlit.
-La interfaz utilizó el título `Validacion NM27 navegador publico 20261028` y los
-parámetros Principiante / Resumen Ejecutivo / General / Introductorio.
-
-- Streamlit mostró el resultado generado y la confirmación de almacenamiento OCI.
-- Gemini generó 6 ítems, con score de anclaje `1.0`, claridad `Alta` y
-  `requiere_revision=false`.
-- Se descargó el paquete mediante el botón `Descargar JSON` de la sesión pública.
-- Ambos objetos se leyeron de OCI mediante Instance Principal con HTTP 200.
-- El original conserva exactamente los 1571 bytes del archivo cargado.
-- El JSON descargado coincide, tras deserializarlo, con el paquete leído del bucket.
-- `documento_id=doc-fcdb25f9bfb45366` corresponde al texto normalizado del original;
-  `objeto_origen_id` referencia correctamente su objeto en OCI.
-
-Objetos de la prueba pública:
-
-```text
-originales/ff83118d25f75a70-nm27-validacion-20261028.md
-contenido-validacion-nm27-navegador-publico-20261028-principiante-resumen-ejecutivo-74d7449e1e2d.json
-```
-
-El original es el mismo de la prueba interna por su nombre determinista; el
-paquete público tiene otra clave porque cambió el título de entrada. Esta prueba
-cubre navegador autenticado, carga, extracción, generación, descarga y vínculo
-persistido de NM-27 para el archivo indicado. No probó documentos largos, PDF con
-diagramas, failover de modelo ni un nuevo ciclo de logout y rechazo de descargas
-sin sesión.
+## Verificación del despliegue
 
 ### Regresión local antes del despliegue
 
@@ -380,21 +246,6 @@ python -m pytest deploy/oci/demo_auth/test_app.py -q
 El entorno del frontend requiere Pytest además de sus dependencias de ejecución.
 La prueba del acceso requiere sus dependencias, Pytest y HTTPX; puede ejecutarse
 desde un entorno de pruebas compartido con el backend.
-
-La revisión del 27 de octubre sobre `18f2b41`, con Python 3.12.10, obtuvo
-**388 passed, 1 skipped** en backend, **113 passed** en frontend y **5 passed**
-en autenticación: **506 pruebas aprobadas**. La integración OCI real fue la
-única omitida en la suite local; la generación y consulta real del objeto se
-ejecutaron por separado en la VM. También pasaron `compileall`, `pip check`,
-`git diff --check` y la validación de Compose. Las tres imágenes se construyeron
-localmente y nuevamente en ARM64 para el despliegue.
-
-Como antecedente, la revisión local del 12 de octubre de 2026, después de incorporar `develop`
-(`c4f92ad`), obtuvo **215 passed, 1 skipped** en backend y **55 passed** en
-frontend, con Python 3.12. La prueba omitida es la integración real con OCI.
-En esa revisión también se validó el Compose con un host de ejemplo y se comprobó
-que rechaza la configuración cuando falta `NUEVAMENTE_PUBLIC_HOST`. Los resultados
-de esa fecha se conservan como evidencia histórica, no como conteos del release actual.
 
 ### Servicios en la VM
 
@@ -476,80 +327,8 @@ esa estructura, aborta antes de enviar la señal. No usar `docker stop` ni
 de reinicio. Ver la [política de reinicio de Docker](https://docs.docker.com/engine/containers/start-containers-automatically/).
 
 Se verificó la recuperación ante la caída de los procesos de la aplicación.
-No se probó la recuperación tras reiniciar el daemon de Docker ni la VM.
-Esas pruebas requieren una ventana coordinada porque la instancia aloja otra
-aplicación.
 
-### Evidencia histórica de validación del release de NM-D2
-
-El 12 de octubre de 2026 se desplegó y validó el release
-`c5cc1be990b8b98c723e70824bd78741d2821c5f`, construido en la VM desde un archivo
-de los archivos versionados de esa revisión. No se copiaron archivos `.env` ni
-credenciales del equipo local; se conservó el `runtime.env` existente.
-
-Ese release ya incluía la regla `Host` parametrizada con
-`NUEVAMENTE_PUBLIC_HOST`. La comparación con `db40875`, revisado en el PR #60,
-solo muestra cambios posteriores en esta guía: no cambió el código de la
-aplicación, los Dockerfiles ni el Compose. La evidencia siguiente corresponde
-a ese release y no representa una nueva comprobación del estado de la VM.
-
-Imágenes utilizadas:
-
-| Servicio | Tag | ID de imagen |
-|---|---|---|
-| Backend | `nuevamente-backend:nm-d2-c5cc1be` | `sha256:92d6326c9e7b4becd2d2777cd3c8f54b3ba6baafd8e1f4814601b36da1ccadca` |
-| Frontend | `nuevamente-frontend:nm-d2-c5cc1be` | `sha256:4221ca3b082f62e49ec2ef98e6c15f54589a1e2b3d8488c07b700e1a8e922b6b` |
-
-| Comprobación | Resultado |
-|---|---|
-| Backend y frontend | Ambos `healthy`; etiqueta de revisión completa coincidente con el release. |
-| `docker port nuevamente-backend-1` | Salida vacía. |
-| Puertos publicados de ambos contenedores | `PortBindings={}`. |
-| Recuperación automática | Se terminó el proceso hijo de cada servicio por separado. Cada `RestartCount` pasó de 0 a 1, manteniendo el ID del contenedor y recuperando `healthy`, sin reinicio manual. |
-| Configuración del backend | `USE_MOCK_LLM=false`, autenticación Instance Principal y modelo real `gemini-3.1-flash-lite`. |
-| Portada pública | HTTP 200 desde fuera de la VM, con la regla `Host` de `NUEVAMENTE_PUBLIC_HOST` aplicada, tras la recuperación. Durante la caída simulada hubo indisponibilidad transitoria, esperable en una sola réplica. |
-| Acceso externo directo a 8000 y 8501 | Timeout de conexión, sin respuesta HTTP. |
-| Routing | Frontend con regla `Host` de NuevaMente; backend sin router Traefik. |
-| Persistencia vectorial | Se conservó el volumen `nuevamente-chroma-data` en `/app/chroma_db`. |
-| Servicios compartidos | Traefik y la otra aplicación conservaron sus contenedores y hora de inicio. |
-
-La API de OCI confirmó una security list sin reglas de ingreso y un NSG con
-SSH limitado a `/32`, HTTP 80 y HTTPS 443 públicos. El 443 pertenece a la
-plataforma compartida y no se modificó. `firewalld` reportó servicios
-`dhcpv6-client http ssh`, sin puertos adicionales configurados en la zona
-predeterminada. La comprobación externa complementa esta inspección.
-
-Durante el trabajo cambió la IP pública del operador. Con autorización se
-actualizó únicamente el origen `/32` de SSH mediante Terraform: plan y apply
-con **0 added, 1 changed, 0 destroyed**, y plan posterior sin cambios. No se
-ampliaron permisos IAM ni se modificaron otros recursos.
-
-Se conservaron el release y las imágenes anteriores para rollback. Después de
-construir ambas imágenes quedaron aproximadamente **2,8 GB libres de 30 GB** en
-el filesystem raíz. Antes de acumular más builds, revisar el espacio y acordar
-una limpieza controlada; esta validación no eliminó imágenes ni volúmenes.
-
-### Prueba histórica end-to-end y persistencia de NM-D2
-
-La validación del release `c5cc1be` se realizó con `AppTest` dentro del
-contenedor frontend, ejecutando `/app/app.py` sin mocks: carga de Markdown
-sintético de 1112 bytes, selección predeterminada Principiante/Tutorial y envío
-del formulario contra el backend real. La generación tardó **35,97 segundos**,
-devolvió tres pasos y `status_upload=completado`. Se verificaron mediante
-Instance Principal los dos objetos exactos:
-
-```text
-originales/6d4f3140e9c6006c-nm-d2-validacion-c5cc1be.md
-contenido-nm-d2-validacion-c5cc1be-principiante-tutorial-419fa2c7a531.json
-```
-
-El original descargado coincidió con su SHA-256 y el JSON almacenado validó
-contra `OutputSchema`, con título coincidente y carga completada. Esto verifica
-el recorrido funcional frontend → API → Gemini → OCI. `AppTest` no atraviesa
-Traefik: el acceso público se comprobó por HTTP por separado, con resultado 200
-y la regla `Host` aplicada. No se realizó una generación completa desde el
-navegador ni una prueba de documentos largos. Ambos artefactos sintéticos se
-conservaron como evidencia.
+### Persistencia en Object Storage
 
 Con `USE_MOCK_LLM=false`, cargar un documento admitido desde la URL pública de
 Streamlit y solicitar una generación. La interfaz debe confirmar que la
@@ -565,20 +344,6 @@ oci os object list \
   --all \
   --query 'data[].{nombre:name,creado:"time-created",tamano:size}' \
   --output table
-```
-
-### Evidencia histórica: 5 de octubre de 2026
-
-Esta prueba es anterior a las integraciones de NM-22, NM-24 y NM-25. Se conserva
-como antecedente y no sustituye la validación del release `c5cc1be` descrita arriba.
-Las capturas de la descripción inicial del PR #60 corresponden a esta prueba.
-
-La validación end-to-end realizada el 5 de octubre de 2026 con el documento
-`Learn Python in Y Minutes.pdf` confirmó la persistencia de ambos artefactos:
-
-```text
-originales/1277c3810f7d1324-learn-python-in-y-minutes.pdf
-contenido-learn-python-in-y-minutes-lider-tecnico-arquitecto-resumen-ejecutivo-aa4ad01391c5.json
 ```
 
 El documento original y el paquete educativo generado deben aparecer en el
@@ -671,7 +436,7 @@ compartida puede tener reglas adicionales para otras aplicaciones; no se deben
 cerrar ni modificar al desplegar NuevaMente. Revisar las reglas efectivas del NSG,
 security lists y firewall antes de describir la exposición de toda la VM.
 
-## Limitaciones de la demo
+## Uso de la demo
 
 La demo cuenta con HTTPS y autenticación mediante usuario y contraseña. Las
 comprobaciones y el acceso se registran en [la guía de acceso](DEMO_ACCESS.md).
@@ -680,9 +445,4 @@ autorizados. No cargar documentos privados o credenciales en la demo.
 
 La VM comparte Traefik, CPU, memoria y disco con otra aplicación; la carga o el
 mantenimiento de la plataforma pueden afectar a ambas. Las cuotas Always Free
-de OCI se comparten en el tenancy. No se ha confirmado que las dos aplicaciones
-compartan también el proyecto o la cuota de Gemini.
-
-Una prueba con documento corto verifica el despliegue, pero no demuestra el
-comportamiento con documentos largos ni sustituye las demos de NM-17. Los límites
-de embeddings y latencia del proveedor deben registrarse por separado si aparecen.
+de OCI se comparten en el tenancy.

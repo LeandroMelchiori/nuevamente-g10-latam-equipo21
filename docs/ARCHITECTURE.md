@@ -1,13 +1,9 @@
 # Arquitectura de la solución y contratos de datos
 
 **Proyecto:** NuevaMente — Sistema Inteligente de Adaptación y Generación de Contenido Educativo
-**Origen:** NM-01 y ampliaciones posteriores del equipo
-**Estado:** Release final integrado en `main` mediante [#105](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/105)
-**Revisión documental:** 27 de octubre de 2026, sobre `develop` `18f2b41` y su merge `29345a7` en `main` (mismo contenido).
 
 > Este documento registra las decisiones técnicas transversales y el contrato compartido por el
-> backend y sus consumidores. También refleja el estado real de implementación alcanzado por los
-> tickets posteriores a NM-01.
+> backend y sus consumidores.
 
 ---
 
@@ -32,7 +28,7 @@ flowchart TD
     A1 --> A2
     A2[Redactor Pedagógico] --> A3[Crítico / Revisor]
     A3 -- score bajo y quedan reintentos --> A2
-    A3 -- umbral alcanzado o límite de iteraciones --> Q[Política de calidad NM-32]
+    A3 -- umbral alcanzado o límite de iteraciones --> Q[Política de calidad]
     I --> Q
     Q --> J[Metadatos pedagógicos]
     J --> K[Paquete JSON con vínculo al original]
@@ -52,7 +48,7 @@ y conserva sus propias operaciones de almacenamiento e interpretación de imáge
 
 En el endpoint multiagente, el contexto se recupera antes de invocar el grafo; el nodo
 Investigador reutiliza ese contexto. Los dos flujos aplican al resultado final la política
-de NM-32: superar el umbral de score no elimina una advertencia por afirmaciones sin respaldo.
+de calidad: superar el umbral de score no elimina una advertencia por afirmaciones sin respaldo.
 
 En OCI hay tres servicios: FastAPI, Streamlit y `demo_auth`. Traefik publica la interfaz
 y las rutas `/acceso` y `/salir`; consulta `/verificar` mediante `ForwardAuth` para validar
@@ -70,9 +66,9 @@ en [Despliegue OCI](../deploy/oci/README.md) y [Acceso a la demo](../deploy/oci/
 |---|---|---|
 | **LLM** | **Google Gemini** | Generación estructurada, evaluación e interpretación multimodal. El proveedor se mantiene desacoplado de los endpoints. Modelo, timeout y respaldo ante 429/503 son configurables; disponibilidad y cuotas dependen de la cuenta. |
 | **Vector Store** | **ChromaDB** | Embebido (no requiere levantar infraestructura aparte, corre local o en la misma instancia), integración directa con LangChain, suficiente para el volumen de un MVP de hackathon. FAISS queda como alternativa si el equipo necesita más performance más adelante. |
-| **Framework de orquestación** | **LangChain + LangGraph** | Flujo lineal predeterminado y flujo multiagente integrado mediante NM-28. LangGraph implementa Investigador RAG, Redactor Pedagógico y Crítico/Revisor con un máximo de `MULTI_AGENT_MAX_ITERATIONS=3` iteraciones. |
+| **Framework de orquestación** | **LangChain + LangGraph** | Flujo lineal predeterminado y flujo multiagente seleccionable desde el endpoint. LangGraph implementa Investigador RAG, Redactor Pedagógico y Crítico/Revisor con un máximo de `MULTI_AGENT_MAX_ITERATIONS=3` iteraciones. |
 | **Stack de interfaz** | **FastAPI (backend) + Streamlit (frontend)** | FastAPI expone la API REST y valida los contratos mediante Pydantic. Streamlit permite cargar documentos, seleccionar los ejes de adaptación y consumir la API sin acoplar lógica de negocio a la interfaz. |
-| **Persistencia** | **OCI Object Storage** (obligatorio) | Bucket privado para originales y paquetes JSON. NM-27 conserva `documento_id` y `objeto_origen_id` en respuesta y objeto persistido; nombres deterministas permiten sobrescribir el paquete para la misma entrada. |
+| **Persistencia** | **OCI Object Storage** (obligatorio) | Bucket privado para originales y paquetes JSON. Se conservan `documento_id` y `objeto_origen_id` en respuesta y objeto persistido; nombres deterministas permiten sobrescribir el paquete para la misma entrada. |
 | **Despliegue** | **OCI Compute + Docker Compose + Traefik** | Tres contenedores con usuarios sin privilegios, filesystem de solo lectura y health checks. Traefik protege Streamlit mediante el servicio `demo_auth`. La VM accede a Vault y Object Storage mediante Instance Principal. |
 
 ---
@@ -128,7 +124,7 @@ de trazabilidad y diagramas; sus identificadores son ilustrativos:
 > espacios ni acentos. El frontend puede mapearlos a etiquetas legibles sin cambiar el valor que
 > intercambia con la API.
 
-> `documento_paginas` (opcional, NM-23): lista de páginas del documento de origen
+> `documento_paginas` (opcional): lista de páginas del documento de origen
 > (`{"page_number": number, "text": string}`, 1-indexadas). Cuando se envía, cada fragmento
 > indexado conserva su página real y la respuesta puede citarla; si se omite, todo el texto se
 > indexa como página 1 (comportamiento previo). El endpoint `POST /api/v1/documents/extract` ya
@@ -210,7 +206,7 @@ verificador informa afirmaciones sin respaldo. Cada observación tiene la forma
 el ítem. Los paquetes antiguos pueden omitir estos campos o tener valores nulos
 para umbral y decisión; la interfaz no los interpreta como aprobados.
 
-Los errores del backend usan un sobre independiente, uniforme desde NM-21:
+Los errores del backend usan un sobre independiente y uniforme:
 
 ```json
 {
@@ -300,7 +296,7 @@ opciones; las cuatro mostradas son un ejemplo, no una restricción del esquema.
 
 ---
 
-## 5.1 Selección de contexto para la generación (NM-22 / NM-33 / NM-D4)
+## 5.1 Selección de contexto para la generación
 
 Hasta `RETRIEVAL_VENTANA_CHARS=2000` caracteres se usa una consulta con el título y
 los primeros 500 caracteres, limitada por `RETRIEVAL_TOP_K=5`. En documentos más
@@ -324,19 +320,18 @@ El contexto sigue acotado y no garantiza recuperar todo el documento: las
 consultas representan cada ventana por sus primeros 500 caracteres y la
 correspondencia entre caracteres, páginas y rangos de chunks es aproximada.
 Las ventanas aumentan las consultas de embeddings; el verificador de fidelidad
-puede realizar sus propias búsquedas. Reranking e indexación híbrida siguen
-fuera del alcance del release.
+puede realizar sus propias búsquedas.
 
 ## 5.2 Presentación y exportaciones
 
 Streamlit conserva el resultado de la última generación exitosa junto con el
-archivo y una copia de los parámetros aplicados (NM-19/NM-35). Un cambio de
+archivo y una copia de los parámetros aplicados. Un cambio de
 archivo o una generación fallida limpia el resultado anterior; los cambios de
 opciones no alteran los parámetros que se muestran como aplicados al paquete.
 
-NM-D3 permite responder el quiz y ver la justificación. NM-32 advierte sobre
-preguntas observadas o sobre todo el quiz si el score es bajo sin detalle por
-ítem. NM-D5 exporta JSON, Markdown y PDF; CSV para Anki aplica solo a Flashcards.
+El quiz permite responder y ver la justificación. Las advertencias de fidelidad se aplican a las
+preguntas observadas o a todo el quiz si el score es bajo sin detalle por
+ítem. La exportación genera JSON, Markdown y PDF; CSV para Anki aplica solo a Flashcards.
 La interfaz muestra también prerrequisitos, avisos de calidad y el estado de
 conexión, y permite cerrar la sesión de la demo mediante `/salir`.
 
@@ -367,32 +362,3 @@ Prefijos: `feat`, `fix`, `docs`, `chore`, `test`, `refactor`.
 - Mínimo 1 revisión de otro integrante antes de mergear.
 - El PR debe referenciar el ticket; para cerrar una issue en GitHub usar su número
   real (por ejemplo `Closes #7`), además del identificador NM que corresponda.
-
----
-
-## Estado de implementación
-
-- [x] Arquitectura y contratos aprobados por el equipo.
-- [x] Backend FastAPI y contratos Pydantic implementados.
-- [x] Pipeline RAG lineal con Gemini, evaluación de fidelidad y metadatos implementado.
-- [x] Persistencia de documentos y paquetes generados integrada con OCI Object Storage.
-- [x] Flujo multi-agente con LangGraph implementado y seleccionable desde el endpoint: NM-28, integrado mediante [#83](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/83).
-- [x] Frontend Streamlit conectado al contrato de la API.
-- [x] Backend, frontend y autenticación desplegados en OCI con imágenes `develop-18f2b41` el 27 de octubre de 2026. Generación breve contra Gemini y persistencia real del JSON comprobadas; acceso HTTPS público validado por separado.
-- [x] Vínculo persistente entre original y paquete (NM-27, [#70](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/70)).
-- [x] Contrato uniforme de errores (NM-21, [#84](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/84)).
-- [x] Ticket de demostración NM-17 cerrado en GitHub ([#23](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/issues/23)).
-- [ ] Enlazar y verificar las evidencias de NM-17: documento fuente, tres JSON, guion y ensayo. El cierre del ticket no confirma por sí solo su disponibilidad en el repositorio.
-- [x] Release final integrado en `main` mediante [#105](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/105).
-- [x] Quiz interactivo NM-D3 ([#89](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/89)).
-- [x] Interpretación de diagramas NM-D4 ([#104](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/104), que reemplaza [#82](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/82)).
-- [x] Exportaciones Markdown, PDF y CSV para Anki NM-D5 ([#97](https://github.com/No-Country-simulation/nuevamente-g10-latam-equipo21/pull/97)).
-- [x] Regresión del release: 388 pruebas backend, 113 frontend y 5 autenticación aprobadas (506 en total); una integración OCI omitida en la suite local y prueba real de persistencia ejecutada por separado.
-- [ ] Crear el tag de release y completar la limpieza de la última rama remota integrada (NM-26).
-
-El 28 de octubre se comprobó adicionalmente NM-27 desde el navegador autenticado:
-carga de un archivo Markdown, generación, descarga y comparación del paquete
-con el JSON persistido, verificando también la integridad y el vínculo al original
-en OCI. Estas pruebas no cubren documentos largos, PDF con diagramas ni failover
-del modelo en la VM. Las evidencias históricas y el alcance de cada comprobación se conservan en
-[la guía de despliegue](../deploy/oci/README.md).
